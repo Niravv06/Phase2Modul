@@ -1,0 +1,53 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:finpilot-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: always
+app:
+  frontend-url: http://localhost:5173
+  jwt:
+    secret: test-secret-which-is-long-enough-to-work-with-jwt
+    access-expiration-ms: 900000
+    refresh-expiration-ms: 2592000000
+  email:
+    smtp-enabled: false
+  risk:
+    questions:
+      - id: riskComfort
+        prompt: Comfort with investment risk
+        type: scale
+        min: 1
+        max: 5
+      - id: investmentHorizon
+        prompt: Investment horizon
+        type: scale
+        min: 1
+        max: 60
+      - id: riskAnswer
+        prompt: Risk response
+        type: choice
+        options:
+          - value: sell
+            label: Sell
+          - value: wait
+            label: Wait
+          - value: invest_more
+            label: Invest more
+    weights:
+      comfort: 0.4
+      horizon: 0.3
+      behavior: 0.3

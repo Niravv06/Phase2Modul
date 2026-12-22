@@ -1,0 +1,6 @@
+CREATE DOMAIN IF NOT EXISTS JSONB AS JSON;
+CREATE TABLE IF NOT EXISTS user_roles (
+    user_id UUID NOT NULL,
+    role_id BIGINT NOT NULL,
+    PRIMARY KEY (user_id, role_id)
+);

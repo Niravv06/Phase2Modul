@@ -1,0 +1,72 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: finpilot-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/finpilot}
+    username: ${DATABASE_USERNAME:finpilot}
+    password: ${DATABASE_PASSWORD:finpilot}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  email:
+    smtp-enabled: ${SMTP_ENABLED:false}
+    from: ${EMAIL_FROM:no-reply@finpilot.local}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-this-secret-before-deploying-1234567890}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:2592000000}
+  risk:
+    questions:
+      - id: riskComfort
+        prompt: Comfort with investment risk (1–5)
+        type: scale
+        min: 1
+        max: 5
+      - id: investmentHorizon
+        prompt: Investment horizon in years
+        type: scale
+        min: 1
+        max: 60
+      - id: riskAnswer
+        prompt: What would you do after a 15% investment drop?
+        type: choice
+        options:
+          - value: sell
+            label: Sell my investments
+          - value: wait
+            label: Wait and see
+          - value: invest_more
+            label: Invest more
+    weights:
+      comfort: ${RISK_WEIGHT_COMFORT:0.4}
+      horizon: ${RISK_WEIGHT_HORIZON:0.3}
+      behavior: ${RISK_WEIGHT_BEHAVIOR:0.3}
+    thresholds:
+      conservative-max: ${RISK_CONSERVATIVE_MAX:35}
+      moderate-max: ${RISK_MODERATE_MAX:65}
+  ai:
+    base-url: ${LLM_BASE_URL:}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:}
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
