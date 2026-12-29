@@ -2,21 +2,22 @@ import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Bell, ChevronDown, CircleHelp, LayoutDashboard, LogOut, Menu, Settings2, ShieldCheck, Sparkles, WalletCards } from 'lucide-react'
-import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from 'recharts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { loginSchema, registerSchema } from './auth/schemas'
 import type { LoginForm, RegisterForm } from './auth/schemas'
 import { useAuth } from './auth/AuthContext'
-import { Button, Card, Input, PageTitle, Stepper, ThemeToggle } from './components/ui'
+import { Button, Card, Input, PageTitle, ThemeToggle } from './components/ui'
 import { api } from './api/client'
+import { CurrencySelect } from './components/CurrencySelect'
+import Onboarding from './components/onboarding/Onboarding'
 
 function ProtectedRoute() {
   const { user, loading } = useAuth()
   const location = useLocation()
   if (loading) return <div className="loading-screen">Preparing your financial workspace…</div>
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />
-  if (!user.onboardingCompleted && !location.pathname.startsWith('/onboarding')) return <Navigate to="/onboarding" replace />
+  if (!user.onboardingCompleted && !location.pathname.startsWith('/onboarding') && !location.pathname.startsWith('/profile')) return <Navigate to="/onboarding" replace />
   return <Outlet />
 }
 function Shell() {
@@ -56,69 +57,6 @@ function SimpleAuth({ title, endpoint, bodyKey, label }: { title: string; endpoi
   const submit = async (e: React.FormEvent) => { e.preventDefault(); try { await api.post(endpoint, { [bodyKey]: value }); setMessage('Request received. Check your email for next steps.') } catch { setMessage('We could not complete that request. Please try again.') } }
   return <AuthLayout subtitle="We’re here to help you get back on track."><h1 className="auth-title">{title}</h1><p className="auth-description">Enter your email address and we’ll send you a secure link.</p><form className="auth-form" onSubmit={(e) => void submit(e)}><Input label={label} type="email" value={value} onChange={(e) => setValue(e.target.value)} required />{message && <p className="form-hint">{message}</p>}<Button className="button-primary button-full">Continue <ArrowUpRight size={16} /></Button></form><p className="auth-switch"><Link to="/login">Back to sign in</Link></p></AuthLayout>
 }
-const steps = ['Welcome', 'Personal info', 'Monthly income', 'Employment', 'Experience', 'Risk profile', 'Preferences', 'Review']
-function ReviewSummary({ profile }: { profile: Record<string, unknown> }) {
-  const fields: Array<[string, string]> = [
-    ['age', 'Age'], ['country', 'Country'], ['dependents', 'Dependents'],
-    ['monthlyIncome', 'Monthly income'], ['monthlyExpenses', 'Monthly expenses'],
-    ['monthlyEmis', 'EMI payments'], ['obligations', 'Other obligations'],
-    ['employmentType', 'Employment'], ['industry', 'Industry'],
-    ['experienceYears', 'Investing experience (years)'], ['riskComfort', 'Risk comfort'],
-    ['investmentHorizon', 'Investment horizon (years)'], ['riskAnswer', 'Risk response'],
-    ['primaryGoal', 'Primary goal'], ['currency', 'Currency'], ['emailNotifications', 'Email updates'],
-  ]
-  return <div className="review-summary">{fields.filter(([key]) => profile[key] !== undefined && profile[key] !== '').map(([key, label]) => <div key={key}><span>{label}</span><strong>{String(profile[key])}</strong></div>)}</div>
-}
-function Onboarding() {
-  const { user, refreshUser } = useAuth(); const [step, setStep] = useState(0); const [profile, setProfile] = useState<Record<string, unknown>>({}); const [result, setResult] = useState<Record<string, unknown> | null>(null); const [error, setError] = useState('')
-  const [riskQuestions, setRiskQuestions] = useState<Array<{ id: string; prompt: string; min?: number; max?: number; options?: Array<{ value: string; label: string }> }>>([])
-  useEffect(() => { void api.get('/onboarding/status').then(({ data }) => { const status = data.data ?? data; if (typeof status.currentStep === 'number') setStep(Math.min(status.currentStep, steps.length - 1)) }).catch(() => undefined); void api.get('/onboarding/profile').then(({ data }) => { const saved = data.data ?? data; setProfile({ ...(saved.personalInfo ?? {}), ...(saved.income ?? {}), ...(saved.employment ?? {}), ...(saved.experience ?? {}), ...(saved.preferences ?? {}), ...(saved.riskProfile?.answers ?? {}) }) }).catch(() => undefined); void api.get('/onboarding/risk-questions').then(({ data }) => setRiskQuestions(data.data ?? data)).catch(() => undefined) }, [])
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); setError('')
-    if (step === 0) { setStep(1); return }
-    if (step === 7) { try { const { data } = await api.post('/onboarding/complete'); await refreshUser(); setResult(data.data ?? data) } catch { setError('Please complete each section before submitting.') } return }
-    const route = ['', '/personal-info', '/income', '/employment', '/experience', '/risk-questionnaire', '/preferences'][step]
-    try { await api.post(`/onboarding/${route}`, profile); setStep(step + 1) } catch { setError('We couldn’t save this step. Please check your answers and try again.') }
-  }
-  if (result) return <div className="onboarding-wrap"><Card className="onboarding-card result-card"><div className="result-symbol"><ShieldCheck size={26} /></div><span className="eyebrow">YOUR FINANCIAL SNAPSHOT</span><h1>You’re all set, {user?.firstName}.</h1><p>Your profile is ready. This is a starting point for more confident decisions.</p><div className="result-chart"><ResponsiveContainer width="100%" height="100%"><RadialBarChart innerRadius="70%" outerRadius="100%" data={[{ name: 'Risk', value: Number(result.riskScore ?? 0), fill: '#71936b' }]} startAngle={90} endAngle={-270}><PolarAngleAxis type="number" domain={[0, 100]} tick={false} /><RadialBar background dataKey="value" cornerRadius={12} /><text x="50%" y="48%" textAnchor="middle" dominantBaseline="middle" className="chart-score">{String(result.riskScore ?? 0)}</text><text x="50%" y="63%" textAnchor="middle" className="chart-caption">RISK SCORE</text></RadialBarChart></ResponsiveContainer></div><div className="result-stats"><div><span>Risk profile</span><strong>{String(result.riskCategory ?? 'Moderate')}</strong></div><div><span>Experience</span><strong>{String(result.experienceLevel ?? 'Beginner')}</strong></div></div><Link to="/" className="button button-primary">Go to overview <ArrowUpRight size={16} /></Link></Card></div>
-  const content = [
-    { title: `Let’s get to know you, ${user?.firstName ?? 'friend'}.`, description: 'A few thoughtful questions help us make your financial picture more personal.', fields: [] },
-    { title: 'A little about you', description: 'This helps us keep your profile relevant to your life.', fields: [['age', 'Your age', 'number'], ['country', 'Country of residence', 'text'], ['dependents', 'People who depend on you financially', 'number']] },
-    { title: 'Let’s talk monthly income', description: 'An approximate picture is all we need. Your information stays private.', fields: [['monthlyIncome', 'Monthly take-home income', 'number'], ['monthlyExpenses', 'Monthly expenses', 'number'], ['monthlyEmis', 'Monthly loan / EMI payments', 'number'], ['obligations', 'Other monthly obligations', 'number']] },
-    { title: 'What does work look like for you?', description: 'Your work situation can shape your financial priorities.', fields: [['employmentType', 'Employment type (employed, self-employed, etc.)', 'text'], ['industry', 'Industry', 'text'], ['yearsExperience', 'Years of experience', 'number']] },
-    { title: 'How familiar are you with investing?', description: 'There’s no right answer — this simply helps us meet you where you are.', fields: [['experienceYears', 'Years of investing experience', 'number'], ['investmentProducts', 'Products you have used (comma-separated)', 'text']] },
-    { title: 'How do you feel about risk?', description: 'Imagine your investments fell 15% in a month. What would you be most likely to do?', fields: [['riskAnswer', 'I would sell / wait / invest more', 'text'], ['riskComfort', 'Comfort with investment risk (1–5)', 'number'], ['investmentHorizon', 'Investment horizon in years', 'number']] },
-    { title: 'Make your money picture yours', description: 'Choose what you’d like to focus on first.', fields: [['primaryGoal', 'Primary goal (saving, investing, debt, etc.)', 'text'], ['currency', 'Preferred currency (e.g. USD)', 'text'], ['emailNotifications', 'Email updates', 'checkbox']] },
-    { title: 'Ready to see the big picture?', description: 'Review your answers, then we’ll put together your financial snapshot.', fields: [] },
-  ]
-  return (
-    <div className="onboarding-wrap">
-      <div className="onboarding-top">
-        <Link to="/" className="brand"><span className="brand-mark"><Sparkles size={17} /></span>finpilot<span className="brand-ai">.ai</span></Link>
-        <span className="save-label"><i /> Your progress is saved</span>
-      </div>
-      <div className="onboarding-progress"><span>YOUR FINANCIAL PROFILE</span><span>STEP {step + 1} <i>/</i> {steps.length}</span></div>
-      <Stepper steps={steps} current={step} />
-      <Card className="onboarding-card">
-        <div className="onboarding-step-icon"><Sparkles size={19} /></div>
-        <h1>{content[step].title}</h1>
-        <p className="onboarding-description">{content[step].description}</p>
-        <form onSubmit={(e) => void save(e)} className="onboarding-form">
-          {content[step].fields.map(([key, label, type]) => {
-            const question = riskQuestions.find((item) => item.id === key)
-            if (type === 'checkbox') return <label className="check-label" key={key}><input type="checkbox" checked={Boolean(profile[key] ?? true)} onChange={(e) => setProfile({ ...profile, [key]: e.target.checked })} />{label}</label>
-            if (question?.options?.length) return <label className="field" key={key}><span>{question.prompt}</span><select className="input" required value={String(profile[key] ?? '')} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })}><option value="">Choose one</option>{question.options.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
-            return <Input key={key} label={question?.prompt ?? label} type={type} min={question?.min} max={question?.max} required={key !== 'obligations'} value={String(profile[key] ?? '')} onChange={(e) => setProfile({ ...profile, [key]: type === 'number' ? Number(e.target.value) : e.target.value })} />
-          })}
-          {step === 7 && <><ReviewSummary profile={profile} /><div className="review-box"><ShieldCheck size={18} /><span>Your answers will be securely saved to your financial profile.</span></div></>}
-          {error && <p className="form-error">{error}</p>}
-          <div className="wizard-actions">{step > 0 && <Button type="button" className="button-quiet" onClick={() => setStep(step - 1)}>Back</Button>}<Button className="button-primary">{step === 7 ? 'Complete my profile' : step === 0 ? 'Let’s begin' : 'Save & continue'} <ArrowUpRight size={15} /></Button></div>
-        </form>
-      </Card>
-      <p className="wizard-privacy"><ShieldCheck size={13} /> Your financial information is encrypted and private.</p>
-    </div>
-  )
-}
 function Overview() {
   const { user } = useAuth()
   return <><PageTitle eyebrow="YOUR FINANCIAL OVERVIEW" title={`Good to have you here, ${user?.firstName}.`} action={<Button className="button-outline"><Sparkles size={15} /> Your financial profile</Button>} /><Card className="welcome-card"><div className="welcome-copy"><span className="welcome-tag"><Sparkles size={14} /> YOUR NEXT CHAPTER</span><h2>Your financial picture,<br />all in one place.</h2><p>A thoughtful first step makes everything else feel a little clearer.</p><Link className="button button-primary" to="/onboarding">Explore your profile <ArrowUpRight size={15} /></Link></div><div className="welcome-visual"><div className="welcome-orbit orbit-a" /><div className="welcome-orbit orbit-b" /><div className="welcome-coin"><Sparkles size={26} /></div><span className="float-label label-top">A fresh perspective</span><span className="float-label label-bottom">Your goals, your pace</span></div></Card><div className="section-heading"><div><span className="eyebrow">A GOOD PLACE TO START</span><h2>Small steps, clearer picture.</h2></div><span className="section-caption">A little progress adds up.</span></div><div className="insight-grid">{[{ icon: '01', title: 'Know where you stand', text: 'Bring income, spending and commitments into one simple view.', color: 'sage' }, { icon: '02', title: 'Make goals feel closer', text: 'Turn what matters to you into clear, manageable next steps.', color: 'sand' }, { icon: '03', title: 'See the whole picture', text: 'Get a thoughtful starting point shaped around your own situation.', color: 'lavender' }].map((item) => <Card className="insight-card" key={item.title}><span className={`insight-number ${item.color}`}>{item.icon}</span><h3>{item.title}</h3><p>{item.text}</p><Link to="/onboarding">Get started <ArrowUpRight size={14} /></Link></Card>)}</div><div className="dashboard-footnote"><ShieldCheck size={15} /><span>Built around your choices. Your financial information stays private.</span></div></>
@@ -129,19 +67,33 @@ function Profile() {
   const [lastName, setLastName] = useState(user?.lastName ?? '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [currency, setCurrency] = useState('USD')
+  const [currency, setCurrency] = useState('INR')
+  const [timezone, setTimezone] = useState('UTC')
+  const [language, setLanguage] = useState('English')
   const [emailNotifications, setEmailNotifications] = useState(true)
   const [sessions, setSessions] = useState<Array<{ id: string; createdAt: string; userAgent?: string }>>([])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const refreshSessions = async () => { const { data } = await api.get('/users/me/sessions'); const page = data.data ?? data; setSessions(page.content ?? page) }
-  useEffect(() => { void refreshSessions().catch(() => setNotice('Could not load active sessions.')); void api.get('/users/me').then(({ data }) => { const profile = data.data ?? data; setFirstName(profile.firstName); setLastName(profile.lastName); setCurrency(profile.currency ?? 'USD'); setEmailNotifications(profile.emailNotifications ?? true) }).catch(() => setNotice('Could not load your profile.')) }, [])
+  useEffect(() => {
+    void refreshSessions().catch(() => setNotice('Could not load active sessions.'))
+    void api.get('/users/me').then(({ data }) => {
+      const profile = data.data ?? data
+      setFirstName(profile.firstName); setLastName(profile.lastName); setCurrency(profile.currency ?? 'INR')
+      setTimezone(profile.timezone || 'UTC'); setEmailNotifications(profile.emailNotifications ?? true)
+    }).catch(() => setNotice('Could not load your profile.'))
+    void api.get('/onboarding/profile').then(({ data }) => {
+      const profile = data.data ?? data
+      const financialPreferences = profile.financialDetails?.preferences
+      if (financialPreferences?.preferredLanguage) setLanguage(financialPreferences.preferredLanguage)
+    }).catch(() => setNotice('Could not load your language preference.'))
+  }, [])
   const saveProfile = async (e: React.FormEvent) => { e.preventDefault(); setNotice(''); try { await api.put('/users/me', { firstName, lastName }); await refreshUser(); setNotice('Your profile has been updated.') } catch { setNotice('We could not save your profile. Please try again.') } }
-  const saveSettings = async (e: React.FormEvent) => { e.preventDefault(); setNotice(''); try { await api.put('/users/me/settings', { currency, emailNotifications }); setNotice('Your settings have been updated.') } catch { setNotice('We could not save your settings. Please try again.') } }
+  const saveSettings = async (e: React.FormEvent) => { e.preventDefault(); setNotice(''); try { await api.put('/users/me/settings', { currency, emailNotifications, timezone }); await api.put('/onboarding/financial-preferences', { preferredLanguage: language }); setNotice('Your settings have been updated.') } catch { setNotice('We could not save your settings. Please try again.') } }
   const changePassword = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setNotice(''); try { await api.put('/users/me/password', { currentPassword, newPassword }); await logout() } catch { setNotice('We could not update your password. Check your current password and try again.') } finally { setBusy(false) } }
   const revoke = async (id: string) => { try { await api.delete(`/users/me/sessions/${id}`); await refreshSessions(); setNotice('Session revoked.') } catch { setNotice('Could not revoke that session.') } }
   const removeAccount = async () => { if (!window.confirm('Delete your account and personal financial profile? This cannot be undone.')) return; try { await api.delete('/users/me'); await logout() } catch { setNotice('Could not delete the account. Please try again.') } }
-  return <><PageTitle eyebrow="YOUR ACCOUNT" title="A little about you." /><div className="account-grid"><Card className="profile-card"><h2 className="account-section-title">Personal details</h2><p>Keep your personal details up to date.</p><form className="auth-form" onSubmit={(e) => void saveProfile(e)}><Input label="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required /><Input label="Last name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /><Input label="Email address" value={user?.email ?? ''} disabled /><Button className="button-primary">Save changes <ArrowUpRight size={15} /></Button></form></Card><Card className="profile-card"><h2 className="account-section-title">Preferences</h2><p>Choose how FinPilot keeps in touch.</p><form className="auth-form" onSubmit={(e) => void saveSettings(e)}><label className="field"><span>Preferred currency</span><select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD — US Dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option><option value="CAD">CAD — Canadian Dollar</option><option value="AUD">AUD — Australian Dollar</option><option value="INR">INR — Indian Rupee</option></select></label><label className="check-label"><input type="checkbox" checked={emailNotifications} onChange={(e) => setEmailNotifications(e.target.checked)} /> Email updates</label><Button className="button-primary">Save preferences <ArrowUpRight size={15} /></Button></form></Card><Card className="profile-card"><h2 className="account-section-title">Change password</h2><p>Changing your password will sign out all active sessions.</p><form className="auth-form" onSubmit={(e) => void changePassword(e)}><Input label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /><Input label="New password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /><Button className="button-primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</Button></form></Card><Card className="profile-card"><div className="session-heading"><div><h2 className="account-section-title">Active sessions</h2><p>Review and revoke sessions using your account.</p></div><button className="text-button" onClick={() => void refreshSessions()}>Refresh</button></div>{sessions.length === 0 ? <p>No active sessions found.</p> : <div className="session-list">{sessions.map((session) => <div className="session-row" key={session.id}><div><strong>{session.userAgent || 'Signed-in device'}</strong><span>Started {new Date(session.createdAt).toLocaleString()}</span></div><button className="text-button danger-text" onClick={() => void revoke(session.id)}>Revoke</button></div>)}</div>}</Card></div>{notice && <p className="account-notice" role="status">{notice}</p>}<button className="delete-account" onClick={() => void removeAccount()}>Delete my account</button></>
+  return <><PageTitle eyebrow="YOUR ACCOUNT" title="A little about you." /><div className="account-grid"><Card className="profile-card"><h2 className="account-section-title">Personal details</h2><p>Keep your personal details up to date.</p><form className="auth-form" onSubmit={(e) => void saveProfile(e)}><Input label="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required /><Input label="Last name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /><Input label="Email address" value={user?.email ?? ''} disabled /><Button className="button-primary">Save changes <ArrowUpRight size={15} /></Button></form></Card><Card className="profile-card"><h2 className="account-section-title">Preferences</h2><p>Choose how FinPilot keeps in touch.</p><form className="auth-form" onSubmit={(e) => void saveSettings(e)}><CurrencySelect label="Preferred currency" value={currency} onChange={setCurrency} /><label className="field"><span>Language</span><select className="input" value={language} onChange={(e) => setLanguage(e.target.value)}>{['English','Hindi','Arabic','French','Spanish','German','Portuguese'].map((value) => <option key={value}>{value}</option>)}</select></label><label className="check-label"><input type="checkbox" checked={emailNotifications} onChange={(e) => setEmailNotifications(e.target.checked)} /> Email updates</label><Input label="Device timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} /><button type="button" className="text-button" onClick={() => setTimezone((() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } })())}>Detect my timezone again</button><Button className="button-primary">Save preferences <ArrowUpRight size={15} /></Button></form></Card><Card className="profile-card"><h2 className="account-section-title">Change password</h2><p>Changing your password will sign out all active sessions.</p><form className="auth-form" onSubmit={(e) => void changePassword(e)}><Input label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /><Input label="New password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /><Button className="button-primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</Button></form></Card><Card className="profile-card"><div className="session-heading"><div><h2 className="account-section-title">Active sessions</h2><p>Review and revoke sessions using your account.</p></div><button className="text-button" onClick={() => void refreshSessions()}>Refresh</button></div>{sessions.length === 0 ? <p>No active sessions found.</p> : <div className="session-list">{sessions.map((session) => <div className="session-row" key={session.id}><div><strong>{session.userAgent || 'Signed-in device'}</strong><span>Started {new Date(session.createdAt).toLocaleString()}</span></div><button className="text-button danger-text" onClick={() => void revoke(session.id)}>Revoke</button></div>)}</div>}</Card></div>{notice && <p className="account-notice" role="status">{notice}</p>}<button className="delete-account" onClick={() => void removeAccount()}>Delete my account</button></>
 }
 function VerifyEmail() {
   const [message, setMessage] = useState('Check your email for a verification link.')

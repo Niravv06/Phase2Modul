@@ -1,3 +1,4 @@
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -15,6 +16,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
   backend:
     build:
       context: ./backend
@@ -43,7 +45,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
     ports:
-      - "${SERVER_PORT:-8080}:8080"
+      - "${SERVER_PORT:-8081}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,17 +54,19 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
   frontend:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080/api}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8081/api}
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-5173}:80"
     depends_on:
       backend:
         condition: service_healthy
+
   ml-service:
     build:
       context: ./ml-service
@@ -71,6 +75,7 @@ services:
       ML_PORT: 8000
     ports:
       - "${ML_PORT:-8000}:8000"
+
   pgadmin:
     image: dpage/pgadmin4:8
     profiles: ["tools"]
@@ -82,5 +87,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
 volumes:
   postgres_data:

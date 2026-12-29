@@ -42,4 +42,9 @@ public class UserProfileEntity {
         if (emailNotifications != null) this.emailNotifications = emailNotifications;
         this.updatedAt = Instant.now();
     }
+    public void updateSettings(String currency, Boolean emailNotifications, String timezone) {
+        updateSettings(currency, emailNotifications);
+        if (timezone != null && !timezone.isBlank()) this.timezone = timezone;
+        this.updatedAt = Instant.now();
+    }
 }

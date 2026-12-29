@@ -57,7 +57,7 @@ public class UserService {
     public void updateSettings(String email, AuthDtos.SettingsRequest request) {
         UserEntity user = requireUser(email);
         UserProfileEntity profile = profiles.findById(user.getId()).orElseGet(() -> new UserProfileEntity(user.getId()));
-        profile.updateSettings(request.currency(), request.emailNotifications());
+        profile.updateSettings(request.currency(), request.emailNotifications(), request.timezone());
         profiles.save(profile);
     }
 

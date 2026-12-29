@@ -18,6 +18,6 @@ public final class AuthDtos {
     public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
     public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
     public record ProfileRequest(@NotBlank @Size(max = 80) String firstName, @NotBlank @Size(max = 80) String lastName, @Size(max = 30) String phoneNumber, @Size(max = 80) String timezone, @Size(min = 3, max = 3) String currency) {}
-    public record SettingsRequest(@Size(min = 3, max = 3) String currency, Boolean emailNotifications) {}
+    public record SettingsRequest(@Size(min = 3, max = 3) String currency, Boolean emailNotifications, @Size(max = 80) String timezone) {}
     public record SessionResponse(UUID id, Instant createdAt, Instant lastUsedAt, Instant expiresAt, String userAgent) {}
 }
