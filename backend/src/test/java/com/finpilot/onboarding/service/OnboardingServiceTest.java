@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.finpilot.goals.service.GoalService;
 import com.finpilot.onboarding.dto.OnboardingDtos;
 import com.finpilot.onboarding.entity.FinancialPreferencesEntity;
 import com.finpilot.onboarding.entity.FinancialProfileEntity;
@@ -18,6 +20,7 @@ import com.finpilot.onboarding.repository.FinancialPreferencesRepository;
 import com.finpilot.onboarding.repository.FinancialProfileRepository;
 import com.finpilot.onboarding.repository.RiskProfileRepository;
 import com.finpilot.user.entity.UserEntity;
+import com.finpilot.user.repository.UserProfileRepository;
 import com.finpilot.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,7 +37,10 @@ class OnboardingServiceTest {
     private final RiskProfileRepository risks = mock(RiskProfileRepository.class);
     private final RiskProfilingEngine riskEngine = new RiskProfilingEngine(0.4, 0.3, 0.3, 35, 65);
     private final OnboardingMapper mapper = new OnboardingMapper();
-    private final OnboardingService service = new OnboardingService(users, financial, employment, preferences, risks, riskEngine, mapper);
+    private final GoalService goals = mock(GoalService.class);
+    private final UserProfileRepository userProfiles = mock(UserProfileRepository.class);
+    private final OnboardingService service = new OnboardingService(users, financial, employment, preferences, risks,
+            riskEngine, mapper, null, goals, userProfiles);
 
     @Test
     void completesFirstTimeProfileWhenOptionalRiskAnswersAreSkipped() {
@@ -76,10 +82,44 @@ class OnboardingServiceTest {
         when(financial.findById(user.getId())).thenReturn(Optional.of(new FinancialProfileEntity(user.getId())));
 
         service.preferences("person@example.com", new OnboardingDtos.Preferences(
-                "Emergency fund", "USD", true, List.of("Emergency fund", "Retirement"), "Long term"));
+                "Emergency fund", "INR", true, List.of("Emergency fund", "Retirement"), "Long term"));
 
-        verify(preferences).save(any());
+        verify(preferences).save(argThat(record -> "INR".equals(record.getDisplayCurrency())));
         verify(financial).save(any());
+        verify(userProfiles).save(argThat(profile -> "INR".equals(profile.getCurrency())));
+    }
+
+    @Test
+    void savesOnboardingGoalToTheSharedGoalsStore() {
+        UserEntity user = new UserEntity("person@example.com", "hash", "Nirav", "Patel");
+        OnboardingDtos.Goal goal = new OnboardingDtos.Goal("Japan trip", "Travel",
+                BigDecimal.valueOf(3000), LocalDate.now().plusMonths(8),
+                BigDecimal.valueOf(375), BigDecimal.valueOf(375), false);
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(preferences.findById(user.getId())).thenReturn(Optional.empty());
+
+        service.goal(user.getEmail(), goal);
+
+        verify(goals).saveOnboardingGoal(user.getId(), goal);
+    }
+
+    @Test
+    void restoresOnboardingGoalFromTheSharedGoalsStore() {
+        UserEntity user = new UserEntity("person@example.com", "hash", "Nirav", "Patel");
+        FinancialProfileEntity profile = new FinancialProfileEntity(user.getId());
+        OnboardingDtos.Goal sharedGoal = new OnboardingDtos.Goal("Japan trip", "Travel",
+                BigDecimal.valueOf(3000), LocalDate.now().plusMonths(8),
+                BigDecimal.valueOf(250), BigDecimal.valueOf(500), false);
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(financial.findById(user.getId())).thenReturn(Optional.of(profile));
+        when(employment.findById(user.getId())).thenReturn(Optional.empty());
+        when(preferences.findById(user.getId())).thenReturn(Optional.empty());
+        when(risks.findById(user.getId())).thenReturn(Optional.empty());
+        when(goals.onboardingGoal(user.getId())).thenReturn(sharedGoal);
+
+        OnboardingDtos.Profile restored = service.profile(user.getEmail());
+
+        assertEquals(sharedGoal, restored.goal());
     }
 
     @Test
@@ -120,7 +160,8 @@ class OnboardingServiceTest {
     @Test
     void usesIncomeTypeAsNameAndSupportsHighIncomeAmounts() {
         IncomeSourceRepository incomeSourceRepository = mock(IncomeSourceRepository.class);
-        OnboardingService incomeService = new OnboardingService(users, financial, employment, preferences, risks, riskEngine, mapper, incomeSourceRepository);
+        OnboardingService incomeService = new OnboardingService(users, financial, employment, preferences, risks,
+                riskEngine, mapper, incomeSourceRepository, goals, userProfiles);
         UserEntity user = new UserEntity("person@example.com", "hash", "Nirav", "Patel");
         when(users.findByEmailIgnoreCase("person@example.com")).thenReturn(Optional.of(user));
         when(incomeSourceRepository.findByUserIdOrderByUpdatedAtAsc(user.getId())).thenReturn(List.of());

@@ -112,7 +112,8 @@ function restoreProfile(savedValue: unknown, current: OnboardingDraft): Onboardi
   const preferences = objectValue(details.preferences)
   const profilePreferences = objectValue(saved.preferences)
   const riskAnswers = objectValue(saved.riskAnswers)
-  const savedCurrency = text(preferences.baseCurrency, text(profilePreferences.currency, current.currency))
+  const savedCurrency = text(preferences.displayCurrency,
+    text(preferences.baseCurrency, text(profilePreferences.currency, current.currency)))
   const savedCountry = text(personal.country, text(preferences.country, current.country))
   const countryDefaultsForSaved = countryDefaults(savedCountry)
   const incomeSources = arrayValue(details.incomeSources).map((item): IncomeDraft => ({

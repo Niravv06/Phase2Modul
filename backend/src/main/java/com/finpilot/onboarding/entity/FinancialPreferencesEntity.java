@@ -89,7 +89,7 @@ public class FinancialPreferencesEntity {
     public BigDecimal getMonthlySavingsTarget() { return monthlySavingsTarget; }
     public void update(String goal, String currency, Boolean notifications) {
         this.primaryGoal = goal;
-        this.currency = currency == null || currency.isBlank() ? "USD" : currency.toUpperCase();
+        if (currency != null && !currency.isBlank()) this.currency = currency.toUpperCase(java.util.Locale.ROOT);
         if (notifications != null) this.emailNotifications = notifications;
         this.updatedAt = Instant.now();
     }
@@ -97,6 +97,11 @@ public class FinancialPreferencesEntity {
         update(goal, currency, notifications);
         this.priorities = priorities == null ? List.of() : priorities;
         this.timeHorizon = timeHorizon;
+        this.updatedAt = Instant.now();
+    }
+    public void updateDisplayCurrency(String currency) {
+        if (currency == null || currency.isBlank()) return;
+        this.displayCurrency = currency.toUpperCase(java.util.Locale.ROOT);
         this.updatedAt = Instant.now();
     }
     public void updateInternationalPreferences(com.finpilot.onboarding.dto.OnboardingDtos.FinancialPreferencesUpgrade body) {

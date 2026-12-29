@@ -1,6 +1,7 @@
 package com.finpilot.onboarding.service;
 
 import com.finpilot.onboarding.dto.OnboardingDtos;
+import com.finpilot.goals.service.GoalService;
 import com.finpilot.onboarding.entity.EmploymentDetailsEntity;
 import com.finpilot.onboarding.entity.FinancialPreferencesEntity;
 import com.finpilot.onboarding.entity.FinancialProfileEntity;
@@ -13,6 +14,8 @@ import com.finpilot.onboarding.repository.RiskProfileRepository;
 import com.finpilot.onboarding.repository.IncomeSourceRepository;
 import com.finpilot.onboarding.mapper.OnboardingMapper;
 import com.finpilot.user.entity.UserEntity;
+import com.finpilot.user.entity.UserProfileEntity;
+import com.finpilot.user.repository.UserProfileRepository;
 import com.finpilot.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -37,18 +40,17 @@ public class OnboardingService {
     private final IncomeSourceRepository incomeSources;
     private final RiskProfilingEngine riskEngine;
     private final OnboardingMapper mapper;
+    private final GoalService goals;
+    private final UserProfileRepository userProfiles;
 
     @Autowired
     public OnboardingService(UserRepository users, FinancialProfileRepository financial, EmploymentDetailsRepository employment,
                              FinancialPreferencesRepository preferences, RiskProfileRepository risks, RiskProfilingEngine riskEngine,
-                             OnboardingMapper mapper, IncomeSourceRepository incomeSources) {
+                             OnboardingMapper mapper, IncomeSourceRepository incomeSources, GoalService goals,
+                             UserProfileRepository userProfiles) {
         this.users = users; this.financial = financial; this.employment = employment; this.preferences = preferences;
-        this.risks = risks; this.riskEngine = riskEngine; this.mapper = mapper; this.incomeSources = incomeSources;
-    }
-    public OnboardingService(UserRepository users, FinancialProfileRepository financial, EmploymentDetailsRepository employment,
-                             FinancialPreferencesRepository preferences, RiskProfileRepository risks, RiskProfilingEngine riskEngine,
-                             OnboardingMapper mapper) {
-        this(users, financial, employment, preferences, risks, riskEngine, mapper, null);
+        this.risks = risks; this.riskEngine = riskEngine; this.mapper = mapper;
+        this.incomeSources = incomeSources; this.goals = goals; this.userProfiles = userProfiles;
     }
 
     public OnboardingDtos.Status status(String email) {
@@ -75,6 +77,8 @@ public class OnboardingService {
         FinancialPreferencesEntity record = preferences.findById(user.getId()).orElseGet(() -> new FinancialPreferencesEntity(user.getId()));
         record.updateInternationalPreferences(body);
         preferences.save(record);
+        syncProfileCurrency(user.getId(), body.displayCurrency() != null ? body.displayCurrency()
+                : body.baseCurrency() != null ? body.baseCurrency() : body.primaryCurrency());
         if (body.country() != null || body.primaryCurrency() != null || body.baseCurrency() != null) {
             FinancialProfileEntity profile = getFinancial(email);
             profile.completeStep(3);
@@ -144,7 +148,9 @@ public class OnboardingService {
         FinancialPreferencesEntity record = preferences.findById(user.getId()).orElseGet(() -> new FinancialPreferencesEntity(user.getId()));
         String goal = body.primaryGoal() == null ? "Financial clarity" : body.primaryGoal().trim();
         record.updateGuided(goal, body.currency(), body.emailNotifications(), body.priorities(), body.timeHorizon());
+        record.updateDisplayCurrency(body.currency());
         preferences.save(record);
+        syncProfileCurrency(user.getId(), body.currency());
         FinancialProfileEntity profile = getFinancial(email); profile.completeStep(8); financial.save(profile);
     }
 
@@ -158,7 +164,11 @@ public class OnboardingService {
         java.util.List<OnboardingDtos.IncomeSource> savedIncomeSources = incomeSources == null
                 ? List.of()
                 : incomeSources.findByUserIdOrderByUpdatedAtAsc(user.getId()).stream().map(IncomeSourceEntity::toDto).toList();
-        return mapper.toProfile(user, financialProfile, employmentRecord, preferenceRecord, risk, savedIncomeSources);
+        OnboardingDtos.Profile profile = mapper.toProfile(user, financialProfile, employmentRecord,
+                preferenceRecord, risk, savedIncomeSources);
+        return new OnboardingDtos.Profile(profile.status(), profile.personalInfo(), profile.income(),
+                profile.employment(), profile.experience(), profile.preferences(), profile.riskProfile(),
+                goals.onboardingGoal(user.getId()), profile.financialDetails(), profile.riskAnswers());
     }
 
     @Transactional
@@ -169,6 +179,7 @@ public class OnboardingService {
                 body.targetDate(), body.monthlyContribution(),
                 body.currentSavings() == null ? BigDecimal.ZERO : body.currentSavings(), body.completed());
         preferences.save(record);
+        goals.saveOnboardingGoal(user.getId(), body);
     }
 
     public OnboardingDtos.GoalSuggestion goalSuggestion(String email, OnboardingDtos.Goal body) {
@@ -310,6 +321,12 @@ public class OnboardingService {
 
     private UserEntity requireUser(String email) {
         return users.findByEmailIgnoreCase(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+    private void syncProfileCurrency(UUID userId, String currency) {
+        if (currency == null || currency.isBlank()) return;
+        UserProfileEntity profile = userProfiles.findById(userId).orElseGet(() -> new UserProfileEntity(userId));
+        profile.updateSettings(currency, null);
+        userProfiles.save(profile);
     }
     private FinancialProfileEntity getFinancial(String email) {
         var id = requireUser(email).getId();

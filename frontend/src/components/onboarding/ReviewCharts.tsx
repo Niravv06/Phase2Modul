@@ -103,7 +103,7 @@ export function ReviewCharts({
               <BarChart data={barData} margin={{ top: 8, right: 8, bottom: 4, left: 8 }}>
                 <CartesianGrid stroke="var(--onboarding-grid)" strokeDasharray="3 3" />
                 <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 11 }} />
-                <YAxis tick={{ fill: axisColor, fontSize: 10 }} tickFormatter={(value: number) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(value)} />
+                <YAxis width={104} tick={{ fill: axisColor, fontSize: 10 }} tickFormatter={(value: number) => formatMoney(value, currency)} />
                 <Tooltip content={<MoneyTooltip currency={currency} />} />
                 <Legend />
                 <Bar dataKey="value" name="Monthly amount" radius={[5, 5, 0, 0]}>
@@ -138,7 +138,7 @@ export function ReviewCharts({
               <BarChart data={[{ name: 'Assets', value: totalAssets }, { name: 'Debt', value: totalDebt }]} margin={{ top: 8, right: 8, bottom: 4, left: 8 }}>
                 <CartesianGrid stroke="var(--onboarding-grid)" strokeDasharray="3 3" />
                 <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 11 }} />
-                <YAxis tick={{ fill: axisColor, fontSize: 10 }} tickFormatter={(value: number) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(value)} />
+                <YAxis width={104} tick={{ fill: axisColor, fontSize: 10 }} tickFormatter={(value: number) => formatMoney(value, currency)} />
                 <Tooltip content={<MoneyTooltip currency={currency} />} />
                 <Legend />
                 <Bar dataKey="value" name="Total value" radius={[5, 5, 0, 0]}>

@@ -34,7 +34,7 @@ public class UserProfileEntity {
     public void update(String phoneNumber, String timezone, String currency) {
         this.phoneNumber = phoneNumber;
         this.timezone = timezone;
-        this.currency = currency == null || currency.isBlank() ? "USD" : currency;
+        if (currency != null && !currency.isBlank()) this.currency = currency.toUpperCase(java.util.Locale.ROOT);
         this.updatedAt = Instant.now();
     }
     public void updateSettings(String currency, Boolean emailNotifications) {

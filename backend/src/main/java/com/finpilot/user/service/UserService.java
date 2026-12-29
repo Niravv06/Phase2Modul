@@ -3,6 +3,7 @@ package com.finpilot.user.service;
 import com.finpilot.auth.dto.AuthDtos;
 import com.finpilot.auth.entity.UserSessionEntity;
 import com.finpilot.auth.repository.UserSessionRepository;
+import com.finpilot.onboarding.repository.FinancialPreferencesRepository;
 import com.finpilot.user.mapper.UserMapper;
 import com.finpilot.user.entity.UserEntity;
 import com.finpilot.user.entity.UserProfileEntity;
@@ -25,12 +26,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class UserService {
     private final UserRepository users;
     private final UserProfileRepository profiles;
+    private final FinancialPreferencesRepository preferences;
     private final UserSessionRepository sessions;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper mapper;
 
-    public UserService(UserRepository users, UserProfileRepository profiles, UserSessionRepository sessions, PasswordEncoder passwordEncoder, UserMapper mapper) {
-        this.users = users; this.profiles = profiles; this.sessions = sessions; this.passwordEncoder = passwordEncoder; this.mapper = mapper;
+    public UserService(UserRepository users, UserProfileRepository profiles, FinancialPreferencesRepository preferences,
+                       UserSessionRepository sessions, PasswordEncoder passwordEncoder, UserMapper mapper) {
+        this.users = users; this.profiles = profiles; this.preferences = preferences;
+        this.sessions = sessions; this.passwordEncoder = passwordEncoder; this.mapper = mapper;
     }
 
     public UserEntity requireUser(String email) {
@@ -50,6 +54,7 @@ public class UserService {
         UserProfileEntity profile = profiles.findById(user.getId()).orElseGet(() -> new UserProfileEntity(user.getId()));
         profile.update(request.phoneNumber(), request.timezone(), request.currency());
         profiles.save(profile);
+        syncPreferenceCurrency(user.getId(), request.currency());
         return toProfileResponse(user, profile);
     }
 
@@ -59,6 +64,7 @@ public class UserService {
         UserProfileEntity profile = profiles.findById(user.getId()).orElseGet(() -> new UserProfileEntity(user.getId()));
         profile.updateSettings(request.currency(), request.emailNotifications(), request.timezone());
         profiles.save(profile);
+        syncPreferenceCurrency(user.getId(), request.currency());
     }
 
     @Transactional
@@ -90,5 +96,13 @@ public class UserService {
 
     private AuthDtos.ProfileResponse toProfileResponse(UserEntity user, UserProfileEntity profile) {
         return mapper.toProfileResponse(user, profile);
+    }
+
+    private void syncPreferenceCurrency(UUID userId, String currency) {
+        if (currency == null || currency.isBlank()) return;
+        preferences.findById(userId).ifPresent(record -> {
+            record.updateDisplayCurrency(currency);
+            preferences.save(record);
+        });
     }
 }
